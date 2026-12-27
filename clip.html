@@ -8,6 +8,7 @@
 <title>Scherma Plus · Clip</title>
 <link rel="stylesheet" href="stile.css">
 <script src="config.js"></script>
+<script src="comune.js"></script>
 </head>
 <body>
 <header>Scherma <span>Plus</span></header>
@@ -17,22 +18,58 @@
 </main>
 <script>
 // Il codice del link sta dopo "#": non arriva al servizio che ospita la pagina.
+// Dalla 0.10.9: codice di verifica per email, informativa e impegno a non diffondere prima del video.
+// Lo "sblocco" (12 ore) resta solo su questo telefono, così riaprendo la pagina non si chiede di nuovo il codice.
 const box = document.getElementById('contenuto')
 const token = location.hash.slice(1)
+const KEY = 'sp-sblocco-' + token.slice(0, 12)
+const sblocco = () => { try { return localStorage.getItem(KEY) || undefined } catch { return undefined } }
 const show = (html) => { box.innerHTML = html }
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
-const day = (iso) => new Date(iso).toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' })
+let riprovato = 0
+
+function mostraVideo(d) {
+  if (d.sblocco) try { localStorage.setItem(KEY, d.sblocco) } catch {}
+  document.title = 'Scherma Plus · ' + d.titolo
+  show('<h1>' + esc(d.titolo) + '</h1><video controls playsinline preload="metadata" src="' + esc(d.video) + '"></video>' +
+    '<p class="tenue" id="nota"></p><p class="tenue">Il link resta valido fino al ' + esc(day(d.scade)) + '. Ricorda: non pubblicare e non inoltrare la clip.</p>' +
+    '<button class="secondario" id="spegni">Spegni questo link e cancella la clip dalla rete</button>')
+  // il permesso per il video dura pochi minuti: se scade mentre la pagina è aperta, si rinnova
+  // (una volta al minuto al massimo: se il video proprio non si apre, lo dice invece di riprovare all'infinito)
+  box.querySelector('video').addEventListener('error', () => {
+    if (Date.now() - riprovato > 60000) { riprovato = Date.now(); load() }
+    else document.getElementById('nota').textContent = 'Il video non si apre in questo momento: riprova più tardi.'
+  }, { once: true })
+  document.getElementById('spegni').addEventListener('click', async () => {
+    if (!confirm('Spegnere il link? La clip viene cancellata dalla rete e non si potrà più aprire.')) return
+    const r = await chiama('clip', { t: token, azione: 'spegni', sblocco: sblocco() })
+    show(r.ok ? '<div class="esito">Link spento: la clip è stata cancellata dalla rete.</div>' : '<div class="errore">' + esc(r.motivo) + '</div>')
+  })
+}
+
+function mostraRichiesta(d, errore) {
+  if (!d.contatti || !d.contatti.length) return show('<div class="errore">Questo link è di una versione precedente: chiedi al maestro un nuovo link.</div>')
+  const genitore = d.minorenne ? '<label class="spunta"><input type="checkbox" id="genitore"> Dichiaro di avere la responsabilità genitoriale sull\'atleta.</label>' : ''
+  show('<h1>Clip di scherma</h1><p>Il maestro ti ha mandato una clip privata. Prima di vederla: leggi l\'informativa, inserisci il codice e conferma.</p>' +
+    '<details><summary>Informativa sul trattamento dei dati</summary><div class="informativa">' + pulito(d.testo) + '</div></details>' +
+    bloccoCodice(d.contatti,
+      '<label class="spunta"><input type="checkbox" id="letto"> Dichiaro di aver letto l\'informativa e mi impegno a non diffondere il video.</label>' + genitore +
+      (errore ? '<div class="errore">' + esc(errore) + '</div>' : '') + '<button id="apri" disabled>Apri la clip</button>'))
+  collegaCodice(box, (a) => chiama('clip', { t: token, azione: 'codice', a }))
+  const apri = document.getElementById('apri'), cifre = document.getElementById('cifre'), letto = document.getElementById('letto'), gen = document.getElementById('genitore')
+  const check = () => { apri.disabled = !(letto.checked && (!gen || gen.checked) && /^\d{6}$/.test(cifre.value.trim())) }
+  ;[cifre, letto, gen].forEach((x) => x && x.addEventListener(x === cifre ? 'input' : 'change', check))
+  apri.addEventListener('click', async () => {
+    apri.disabled = true
+    const r = await chiama('clip', { t: token, azione: 'apri', codice: cifre.value.trim(), letto: true, genitore: !!(gen && gen.checked), versione: d.versione })
+    r.ok ? mostraVideo(r) : mostraRichiesta(d, r.motivo)
+  })
+}
 
 async function load() {
   try {
-    const r = await fetch(window.SCHERMA_PLUS.funzioni + '/clip', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t: token }) })
-    const d = await r.json()
+    const d = await chiama('clip', { t: token, azione: 'leggi', sblocco: sblocco() })
     if (!d.ok) return show('<div class="errore">' + esc(d.motivo) + '</div>')
-    document.title = 'Scherma Plus · ' + d.titolo
-    show('<h1>' + esc(d.titolo) + '</h1><video controls playsinline preload="metadata" src="' + esc(d.video) + '"></video>' +
-      '<p class="tenue">Il link resta valido fino al ' + esc(day(d.scade)) + '.</p>')
-    // il permesso per il video dura pochi minuti: se scade mentre la pagina è aperta, si rinnova
-    box.querySelector('video').addEventListener('error', () => load(), { once: true })
+    d.aperto ? mostraVideo(d) : mostraRichiesta(d)
   } catch {
     show('<div class="errore">Non riesco a collegarmi. Controlla la connessione e riprova.</div><button onclick="load()">Riprova</button>')
   }
