@@ -8,6 +8,7 @@
 <title>Scherma Plus · Consenso</title>
 <link rel="stylesheet" href="stile.css">
 <script src="config.js"></script>
+<script src="comune.js"></script>
 </head>
 <body>
 <header>Scherma <span>Plus</span></header>
@@ -15,56 +16,43 @@
   <div class="carta" id="contenuto"><p class="tenue">Apro la richiesta…</p></div>
 </main>
 <!--
-  Informativa: BOZZA da completare con i dati del club e da far controllare a un esperto privacy
-  prima di usarla con atleti veri (docs/piano-fase-5.md). Ogni modifica del testo cambia VERSIONE:
-  i consensi dati restano legati al testo che è stato letto.
+  Il testo dell'informativa arriva con la richiesta (dalla 0.10.8): è quello che l'app ha scritto con i dati del titolare
+  e conservato sul Mac, così chi conferma legge esattamente il testo che resta registrato. Modello: online/testi/informativa.html. Dalla 0.10.9 si conferma con il codice di verifica (comune.js).
 -->
-<template id="informativa">
-  <h2>Cosa chiediamo</h2>
-  <p>Il maestro analizza al computer i video degli allenamenti e delle gare. Con questo consenso può mandarti, con un link privato, brevi clip e report in cui compare l'atleta.</p>
-  <h2>Cosa va in rete</h2>
-  <ul>
-    <li>Solo le clip e i report che il maestro sceglie di condividere, con il <b>soprannome</b> dell'atleta, mai nome e cognome.</li>
-    <li>I video completi, la voce del maestro e l'archivio restano sul computer del maestro.</li>
-    <li>I dati stanno su server in Europa. Ogni link scade da solo e il maestro può spegnerlo quando vuole.</li>
-  </ul>
-  <h2>Cosa resta a te</h2>
-  <ul>
-    <li>Puoi ritirare il consenso in ogni momento da questa stessa pagina: da quel momento i link si spengono.</li>
-    <li>Puoi chiedere al maestro di cancellare dalla rete tutto quello che riguarda l'atleta.</li>
-    <li>In una clip compare anche l'avversario: per questo ogni atleta dà il suo consenso.</li>
-  </ul>
-  <p class="tenue">Titolare del trattamento: [nome del club e contatti, da completare].</p>
-</template>
 <script>
-const VERSIONE = 'bozza-2026-12-25'
 const box = document.getElementById('contenuto')
 const token = location.hash.slice(1)
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
-const when = (iso) => new Date(iso).toLocaleString('it-IT', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })
-
-async function call(azione, extra) {
-  const r = await fetch(window.SCHERMA_PLUS.funzioni + '/consenso', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t: token, azione, ...extra }) })
-  return r.json()
-}
+const call = (azione, extra) => chiama('consenso', { t: token, azione, ...extra })
 
 function render(d, errore) {
   if (!d.ok) { box.innerHTML = '<div class="errore">' + esc(d.motivo) + '</div>'; return }
-  const chi = d.minorenne ? 'Sei ' + esc(d.ruolo.toLowerCase()) + ' di <b>' + esc(d.soprannome) + '</b>, atleta minorenne: serve il consenso di tutti e due i genitori, ognuno dal suo link.' : 'Il consenso riguarda te, <b>' + esc(d.soprannome) + '</b>.'
-  let html = '<h1>Consenso per la condivisione dei video</h1><p>' + chi + '</p>' + document.getElementById('informativa').innerHTML
+  const chi = d.minorenne ? (/unico/i.test(d.ruolo) ? 'Sei il genitore o tutore unico di <b>' + esc(d.soprannome) + '</b>, atleta minorenne: il maestro ti ha indicato come unico responsabile, quindi basta il tuo consenso.' : 'Sei ' + esc(d.ruolo.toLowerCase()) + ' di <b>' + esc(d.soprannome) + '</b>, atleta minorenne: serve il consenso di tutti e due i genitori, ognuno dal suo link.') : 'Il consenso riguarda te, <b>' + esc(d.soprannome) + '</b>.'
+  let html = '<h1>Consenso per la condivisione dei video</h1><p>' + chi + '</p><div class="informativa">' + pulito(d.testo) + '</div>'
   if (errore) html += '<div class="errore">' + esc(errore) + '</div>'
   if (d.sostituito) html += '<div class="errore">Questa richiesta è stata sostituita da una più recente: usa l\'ultimo link ricevuto.</div>'
   else if (d.ritirato) html += '<div class="esito">Consenso ritirato il ' + esc(when(d.ritirato)) + '. Per darlo di nuovo serve una nuova richiesta dal maestro.</div>'
-  else if (d.confermato) html += '<div class="esito">Consenso dato da ' + esc(d.nome) + ' il ' + esc(when(d.confermato)) + '.</div><button class="secondario" id="ritira">Ritira il consenso</button>'
-  else html += '<label for="nome">Nome e cognome di chi dà il consenso</label><input type="text" id="nome" autocomplete="name">' +
-    '<label class="spunta"><input type="checkbox" id="letto"> Ho letto e do il consenso</label><button id="conferma" disabled>Conferma</button>'
+  else if (d.confermato) html += '<div class="esito">Consenso dato da ' + esc(d.nome) + ' il ' + esc(when(d.confermato)) + '.</div>' +
+    // ritirare deve essere facile quanto dare: la pagina si conserva (Bepis, 26/12/2026)
+    '<div class="conserva" id="conserva"><h2>Conserva questa pagina</h2><p>Da qui puoi <b>ritirare il consenso quando vuoi</b>, anche tra mesi. Il link è personale: non darlo ad altri.</p>' +
+    '<button class="secondario" id="copia">Copia il link</button>' + (navigator.share ? '<button class="secondario" id="condividi">Mandalo a te stesso…</button>' : '') +
+    '<p class="tenue">Per averla sempre a portata di mano: su iPhone tocca Condividi e poi "Aggiungi alla schermata Home"; su Android apri il menu ⋮ e scegli "Aggiungi a schermata Home". Puoi anche tenere il messaggio con cui il maestro te l\'ha mandata.</p></div>' +
+    '<button class="secondario" id="ritira">Ritira il consenso</button>'
+  // dalla 0.10.9 si conferma con il codice mandato all'email scritta dal maestro
+  else html += bloccoCodice([{ n: 0, chi: d.ruolo, email: d.contatto }],
+    '<label for="nome">Nome e cognome di chi dà il consenso</label><input type="text" id="nome" autocomplete="name">' +
+    '<label class="spunta"><input type="checkbox" id="letto"> Ho letto l\'informativa e do il consenso</label><button id="conferma" disabled>Conferma</button>')
   box.innerHTML = html
-  const ok = document.getElementById('conferma'), nome = document.getElementById('nome'), letto = document.getElementById('letto')
+  const ok = document.getElementById('conferma'), nome = document.getElementById('nome'), letto = document.getElementById('letto'), cifre = document.getElementById('cifre')
   if (ok) {
-    const check = () => { ok.disabled = !(letto.checked && nome.value.trim().length >= 3) }
-    nome.addEventListener('input', check); letto.addEventListener('change', check)
-    ok.addEventListener('click', async () => { ok.disabled = true; const r = await call('conferma', { nome: nome.value, versione: VERSIONE }); r.ok ? render(r) : render(d, r.motivo) })
+    collegaCodice(box, () => call('codice'))
+    const check = () => { ok.disabled = !(letto.checked && nome.value.trim().length >= 3 && /^\d{6}$/.test(cifre.value.trim())) }
+    nome.addEventListener('input', check); letto.addEventListener('change', check); cifre.addEventListener('input', check)
+    ok.addEventListener('click', async () => { ok.disabled = true; const r = await call('conferma', { nome: nome.value, versione: d.versione, codice: cifre.value.trim() }); r.ok ? render(r) : render(d, r.motivo) })
   }
+  const copia = document.getElementById('copia')
+  if (copia) copia.addEventListener('click', async () => { try { await navigator.clipboard.writeText(location.href); copia.textContent = 'Link copiato' } catch { copia.textContent = 'Copia non riuscita: tieni il messaggio del maestro' } })
+  const condividi = document.getElementById('condividi')
+  if (condividi) condividi.addEventListener('click', () => navigator.share({ title: 'Consenso video di scherma', text: 'Pagina del consenso: da qui posso ritirarlo quando voglio.', url: location.href }).catch(() => {}))
   const ritira = document.getElementById('ritira')
   if (ritira) ritira.addEventListener('click', async () => {
     if (!confirm('Ritirare il consenso? I link alle clip si spegneranno.')) return
@@ -73,7 +61,7 @@ function render(d, errore) {
 }
 
 call('leggi').then((d) => {
-  if (d.ok && !d.confermato && !d.ritirato && d.versione !== VERSIONE) d = { ok: false, motivo: 'La pagina è stata aggiornata: chiedi al maestro un nuovo link.' }
+  if (d.ok && (!d.testo || (!d.contatto && !d.confermato && !d.ritirato))) d = { ok: false, motivo: 'Questa richiesta è di una versione precedente: chiedi al maestro un nuovo link.' }
   render(d)
 }).catch(() => { box.innerHTML = '<div class="errore">Non riesco a collegarmi. Controlla la connessione e ricarica la pagina.</div>' })
 </script>
