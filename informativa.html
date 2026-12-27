@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Scherma Plus · Informativa</title>
+<link rel="stylesheet" href="stile.css">
+<script src="config.js"></script>
+<script src="comune.js"></script>
+</head>
+<body>
+<header>Scherma <span>Plus</span></header>
+<main>
+  <div class="carta" id="contenuto"><p class="tenue">Apro l'informativa…</p></div>
+</main>
+<script>
+// Informativa di un titolare (club o maestro), per l'avviso agli avversari e a chi viene ripreso (0.10.9).
+// Dopo "#" c'è il codice del titolare: il testo lo pubblica l'app del maestro.
+const box = document.getElementById('contenuto')
+chiama('informativa', { ref: location.hash.slice(1) }).then((d) => {
+  box.innerHTML = d.ok
+    ? '<h1>Informativa sul trattamento dei dati personali</h1><p class="tenue">Servizio di videoanalisi tecnico-didattica "Scherma Plus". Aggiornata il ' + esc(day(d.aggiornata)) + '.</p><div class="informativa intera">' + pulito(d.testo) + '</div>'
+    : '<div class="errore">' + esc(d.motivo) + '</div>'
+}).catch(() => { box.innerHTML = '<div class="errore">Non riesco a collegarmi. Controlla la connessione e ricarica la pagina.</div>' })
+</script>
+</body>
+</html>
