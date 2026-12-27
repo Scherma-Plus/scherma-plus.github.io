@@ -19,7 +19,8 @@
 <script>
 // Il codice del link sta dopo "#": non arriva al servizio che ospita la pagina.
 // Dalla 0.10.9: codice di verifica per email, informativa e impegno a non diffondere prima del video.
-// Lo "sblocco" (12 ore) resta solo su questo telefono, così riaprendo la pagina non si chiede di nuovo il codice.
+// Lo "sblocco" (12 ore, o fino alla scadenza del link) resta solo su questo telefono, così riaprendo la pagina non si chiede di nuovo il codice.
+// Dalla 0.10.10 il maestro decide link per link se il video si può scaricare: altrimenti il pulsante del browser per scaricarlo è nascosto.
 const box = document.getElementById('contenuto')
 const token = location.hash.slice(1)
 const KEY = 'sp-sblocco-' + token.slice(0, 12)
@@ -30,11 +31,15 @@ let riprovato = 0
 function mostraVideo(d) {
   if (d.sblocco) try { localStorage.setItem(KEY, d.sblocco) } catch {}
   document.title = 'Scherma Plus · ' + d.titolo
-  show('<h1>' + esc(d.titolo) + '</h1><video controls playsinline preload="metadata" src="' + esc(d.video) + '"></video>' +
-    '<p class="tenue" id="nota"></p><p class="tenue">Il link resta valido fino al ' + esc(day(d.scade)) + '. Ricorda: non pubblicare e non inoltrare la clip.</p>' +
+  const scarica = d.scaricabile && d.scarica
+    ? '<a class="pulsante secondario" id="scarica" href="' + esc(d.scarica) + '" download="clip-scherma.mp4">Scarica il video</a><p class="tenue">La copia scaricata resta sul tuo telefono anche dopo la scadenza o lo spegnimento del link: tienila solo per te e cancellala quando non ti serve più o se il maestro te lo chiede.</p>'
+    : ''
+  show('<h1>' + esc(d.titolo) + '</h1><video controls playsinline preload="metadata"' + (d.scaricabile ? '' : ' controlslist="nodownload" disablepictureinpicture') + ' src="' + esc(d.video) + '"></video>' +
+    '<p class="tenue" id="nota"></p><p class="tenue">Il link resta valido fino al ' + esc(day(d.scade)) + '. Ricorda: non pubblicare e non inoltrare la clip.</p>' + scarica +
     '<button class="secondario" id="spegni">Spegni questo link e cancella la clip dalla rete</button>')
   // il permesso per il video dura pochi minuti: se scade mentre la pagina è aperta, si rinnova
   // (una volta al minuto al massimo: se il video proprio non si apre, lo dice invece di riprovare all'infinito)
+  if (!d.scaricabile) box.querySelector('video').addEventListener('contextmenu', (e) => e.preventDefault())
   box.querySelector('video').addEventListener('error', () => {
     if (Date.now() - riprovato > 60000) { riprovato = Date.now(); load() }
     else document.getElementById('nota').textContent = 'Il video non si apre in questo momento: riprova più tardi.'
@@ -52,7 +57,7 @@ function mostraRichiesta(d, errore) {
   show('<h1>Clip di scherma</h1><p>Il maestro ti ha mandato una clip privata. Prima di vederla: leggi l\'informativa, inserisci il codice e conferma.</p>' +
     '<details><summary>Informativa sul trattamento dei dati</summary><div class="informativa">' + pulito(d.testo) + '</div></details>' +
     bloccoCodice(d.contatti,
-      '<label class="spunta"><input type="checkbox" id="letto"> Dichiaro di aver letto l\'informativa e mi impegno a non diffondere il video.</label>' + genitore +
+      '<label class="spunta"><input type="checkbox" id="letto"> Dichiaro di aver letto l\'informativa e mi impegno a non diffondere il video' + (d.scaricabile ? ', nemmeno se posso scaricarlo' : '') + '.</label>' + genitore +
       (errore ? '<div class="errore">' + esc(errore) + '</div>' : '') + '<button id="apri" disabled>Apri la clip</button>'))
   collegaCodice(box, (a) => chiama('clip', { t: token, azione: 'codice', a }))
   const apri = document.getElementById('apri'), cifre = document.getElementById('cifre'), letto = document.getElementById('letto'), gen = document.getElementById('genitore')
@@ -61,7 +66,7 @@ function mostraRichiesta(d, errore) {
   apri.addEventListener('click', async () => {
     apri.disabled = true
     const r = await chiama('clip', { t: token, azione: 'apri', codice: cifre.value.trim(), letto: true, genitore: !!(gen && gen.checked), versione: d.versione })
-    r.ok ? mostraVideo(r) : mostraRichiesta(d, r.motivo)
+    r.ok ? mostraVideo(r) : r.codice ? erroreCodice(r.motivo, apri) : mostraRichiesta(d, r.motivo)
   })
 }
 
