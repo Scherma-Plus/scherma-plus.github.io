@@ -47,7 +47,7 @@ function render(d, errore) {
     collegaCodice(box, () => call('codice'))
     const check = () => { ok.disabled = !(letto.checked && nome.value.trim().length >= 3 && /^\d{6}$/.test(cifre.value.trim())) }
     nome.addEventListener('input', check); letto.addEventListener('change', check); cifre.addEventListener('input', check)
-    ok.addEventListener('click', async () => { ok.disabled = true; const r = await call('conferma', { nome: nome.value, versione: d.versione, codice: cifre.value.trim() }); r.ok ? render(r) : render(d, r.motivo) })
+    ok.addEventListener('click', async () => { ok.disabled = true; const r = await call('conferma', { nome: nome.value, versione: d.versione, codice: cifre.value.trim() }); r.ok ? render(r) : r.codice ? erroreCodice(r.motivo, ok) : render(d, r.motivo) })
   }
   const copia = document.getElementById('copia')
   if (copia) copia.addEventListener('click', async () => { try { await navigator.clipboard.writeText(location.href); copia.textContent = 'Link copiato' } catch { copia.textContent = 'Copia non riuscita: tieni il messaggio del maestro' } })
