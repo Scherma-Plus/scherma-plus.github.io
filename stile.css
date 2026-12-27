@@ -26,3 +26,5 @@ input[inputmode=numeric] { width: 100%; font: 600 26px/1.2 ui-monospace, monospa
 .informativa { max-height: 50vh; overflow: auto; padding: 4px 12px; border: 1px solid var(--bordo); border-radius: 10px; font-size: 15px; }
 .informativa.intera { max-height: none; border: 0; padding: 0; font-size: 16px; }
 details summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
+/* "Scarica il video", solo se il maestro lo permette (0.10.10) */
+a.pulsante { display: block; box-sizing: border-box; text-align: center; text-decoration: none; font-weight: 600; padding: 14px 18px; min-height: 52px; border-radius: 10px; margin-top: 14px; color: var(--testo); border: 1px solid var(--bordo); }
