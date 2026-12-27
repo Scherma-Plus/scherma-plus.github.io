@@ -27,7 +27,16 @@ function bloccoCodice(contatti, conferma) {
     ? '<p>A chi mandiamo il codice?</p>' + contatti.map((c) => '<button class="secondario" data-a="' + c.n + '">' + esc(c.chi) + ': ' + esc(c.email) + '</button>').join('')
     : '<p>Per sicurezza ti mandiamo un codice a <b>' + esc(contatti[0].email) + '</b>.</p><button class="secondario" data-a="' + contatti[0].n + '">Mandami il codice</button>'
   return '<div class="carta" id="codice"><h2>Codice di verifica</h2>' + scelta + '<p class="tenue" id="inviato"></p>' +
-    '<label for="cifre">Codice ricevuto</label><input id="cifre" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="······">' + (conferma || '') + '</div>'
+    '<label for="cifre">Codice ricevuto</label><input id="cifre" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="······">' +
+    '<div class="errore" id="errore-codice" hidden></div>' + (conferma || '') + '</div>'
+}
+
+// codice non accettato (0.10.10): la pagina resta com'è (nome, spunte, "codice mandato a…"), si svuota solo il codice
+function erroreCodice(motivo, bottone) {
+  const e = document.getElementById('errore-codice'), cifre = document.getElementById('cifre')
+  if (e) { e.textContent = motivo; e.hidden = false }
+  if (cifre) { cifre.value = ''; cifre.focus() }
+  if (bottone) bottone.disabled = true
 }
 
 function collegaCodice(box, manda) {
@@ -36,7 +45,9 @@ function collegaCodice(box, manda) {
     out.textContent = 'Mando il codice…'
     try {
       const r = await manda(Number(b.dataset.a))
-      out.textContent = r.ok ? 'Codice mandato a ' + r.inviato + '. Vale 10 minuti; se non arriva guarda anche nella posta indesiderata.' + (r.prova ? ' (Prova: il codice te lo dice il maestro.)' : '') : r.motivo
+      const e = document.getElementById('errore-codice')
+      if (e) e.hidden = true
+      out.textContent = r.ok ? (r.prova ? 'Codice preparato per ' + r.inviato + '. Prova: nessuna email parte, le 6 cifre te le dice il maestro. Vale 10 minuti.' : 'Codice mandato a ' + r.inviato + '. Vale 10 minuti; se non arriva guarda anche nella posta indesiderata.') : r.motivo
     } catch { out.textContent = 'Non riesco a collegarmi. Riprova.' }
   }))
 }
