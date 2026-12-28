@@ -21,6 +21,8 @@
 // Dalla 0.10.9: codice di verifica per email, informativa e impegno a non diffondere prima del video.
 // Lo "sblocco" (12 ore, o fino alla scadenza del link) resta solo su questo telefono, così riaprendo la pagina non si chiede di nuovo il codice.
 // Dalla 0.10.10 il maestro decide link per link se il video si può scaricare: altrimenti il pulsante del browser per scaricarlo è nascosto.
+// Dalla 0.11: se non si può scaricare lo dice sotto il video; su iPhone e iPad "Salva il video" apre Condividi
+// (da lì "Salva video" lo mette in Foto), altrove si scarica come un file.
 const box = document.getElementById('contenuto')
 const token = location.hash.slice(1)
 const KEY = 'sp-sblocco-' + token.slice(0, 12)
@@ -28,18 +30,24 @@ const sblocco = () => { try { return localStorage.getItem(KEY) || undefined } ca
 const show = (html) => { box.innerHTML = html }
 let riprovato = 0
 
+const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+let file = null
+
 function mostraVideo(d) {
   if (d.sblocco) try { localStorage.setItem(KEY, d.sblocco) } catch {}
   document.title = 'Scherma Plus · ' + d.titolo
   const scarica = d.scaricabile && d.scarica
-    ? '<a class="pulsante secondario" id="scarica" href="' + esc(d.scarica) + '" download="clip-scherma.mp4">Scarica il video</a><p class="tenue">La copia scaricata resta sul tuo telefono anche dopo la scadenza o lo spegnimento del link: tienila solo per te e cancellala quando non ti serve più o se il maestro te lo chiede.</p>'
-    : ''
+    ? '<a class="pulsante secondario" id="scarica" href="' + esc(d.scarica) + '" download="clip-scherma.mp4">' + (apple ? 'Salva il video' : 'Scarica il video') + '</a>' +
+      (apple ? '<p class="tenue" id="come-salvare">Si apre Condividi: tocca "Salva video" e la clip va in Foto.</p>' : '') +
+      '<p class="tenue">La copia scaricata resta sul tuo telefono anche dopo la scadenza o lo spegnimento del link: tienila solo per te e cancellala quando non ti serve più o se il maestro te lo chiede.</p>'
+    : '<p class="tenue" id="non-scaricabile">Il maestro non ha permesso di scaricare questo video: puoi guardarlo qui finché il link è valido.</p>'
   show('<h1>' + esc(d.titolo) + '</h1><video controls playsinline preload="metadata"' + (d.scaricabile ? '' : ' controlslist="nodownload" disablepictureinpicture') + ' src="' + esc(d.video) + '"></video>' +
     '<p class="tenue" id="nota"></p><p class="tenue">Il link resta valido fino al ' + esc(day(d.scade)) + '. Ricorda: non pubblicare e non inoltrare la clip.</p>' + scarica +
     '<button class="secondario" id="spegni">Spegni questo link e cancella la clip dalla rete</button>')
   // il permesso per il video dura pochi minuti: se scade mentre la pagina è aperta, si rinnova
   // (una volta al minuto al massimo: se il video proprio non si apre, lo dice invece di riprovare all'infinito)
   if (!d.scaricabile) box.querySelector('video').addEventListener('contextmenu', (e) => e.preventDefault())
+  if (d.scaricabile && d.scarica && apple && navigator.canShare) prepara(d.scarica)
   box.querySelector('video').addEventListener('error', () => {
     if (Date.now() - riprovato > 60000) { riprovato = Date.now(); load() }
     else document.getElementById('nota').textContent = 'Il video non si apre in questo momento: riprova più tardi.'
@@ -49,6 +57,22 @@ function mostraVideo(d) {
     const r = await chiama('clip', { t: token, azione: 'spegni', sblocco: sblocco() })
     show(r.ok ? '<div class="esito">Link spento: la clip è stata cancellata dalla rete.</div>' : '<div class="errore">' + esc(r.motivo) + '</div>')
   })
+}
+
+// iPhone e iPad: il video si prepara subito, così al tocco Condividi si apre senza attese
+// (Safari apre Condividi solo subito dopo il tocco). Se qualcosa non va, il pulsante scarica come un file.
+async function prepara(url) {
+  try {
+    const blob = await (await fetch(url)).blob()
+    const f = new File([blob], 'clip-scherma.mp4', { type: 'video/mp4' })
+    if (!navigator.canShare({ files: [f] })) return
+    file = f
+    document.getElementById('scarica')?.addEventListener('click', async (e) => {
+      if (!file) return
+      e.preventDefault()
+      try { await navigator.share({ files: [file] }) } catch (err) { if (err && err.name !== 'AbortError') location.href = url }
+    })
+  } catch {}
 }
 
 function mostraRichiesta(d, errore) {
