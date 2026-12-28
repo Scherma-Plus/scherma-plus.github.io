@@ -17,8 +17,14 @@ function pulito(html) {
 }
 
 async function chiama(funzione, corpo) {
-  const r = await fetch(window.SCHERMA_PLUS.funzioni + '/' + funzione, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) })
-  return r.json()
+  // servizio fermo (per esempio messo in pausa): si dice chiaramente invece di un errore tecnico (0.11)
+  const fermo = { ok: false, motivo: 'Il servizio del maestro è fermo in questo momento: avvisa il tuo maestro e riprova più tardi.' }
+  try {
+    const r = await fetch(window.SCHERMA_PLUS.funzioni + '/' + funzione, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) })
+    return await r.json().catch(() => fermo)
+  } catch {
+    return fermo
+  }
 }
 
 // riquadro del codice di verifica: "Mandami il codice", poi le 6 cifre
